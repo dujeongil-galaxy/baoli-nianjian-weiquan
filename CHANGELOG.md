@@ -19,3 +19,10 @@
 - 接入 WorkBuddy 账号登录：回调优先分派、成功后清理 code/state/provider；未登录保留本机勾选，登录后以云端为准并自动同步。
 - 校验脚本新增 5 项云服务断言并做故障注入验证；README 增补云服务说明。
 - 已用同一 applicationId 重发布，线上链接不变；写入/读回往返、无头浏览器 SDK 初始化均验证通过。
+
+## 2026-12-09 · GitHub Pages 双端云备份
+
+- 启用 GitHub Pages：`https://dujeongil-galaxy.github.io/baoli-nianjian-weiquan/`，README 新增本站与备用站链接及访问提示。
+- 同一份页面按域名自动分流：WorkBuddy 域名继续用账号登录 + 云数据库；github.io 域名改用用户自己的 GitHub 私有 Gist 备份（WorkBuddy 云服务强制精确 Origin 匹配，github.io 无法接入）。
+- Gist 方案：页面填仅含 gist 权限的 Token（只存本机浏览器），一键创建私有 Gist 并写入勾选进度；换设备填同一 Token 自动读取，支持断开。实测创建/读取/更新/删除往返成功。
+- 校验脚本新增 4 项双端断言并做故障注入验证（把私有 Gist 改成公开判红）；README 增补双端云备份说明。

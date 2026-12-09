@@ -194,6 +194,14 @@ ul.flat li:before{content:"";position:absolute;left:2px;top:9px;width:5px;height
 .sync-btn.ghost{background:#fff;color:var(--blue);border:1px solid #cfe0fa}
 .sync-btn.ghost:hover{background:#e4eefc}
 .sync-note{font-size:12px;color:var(--ink-3);flex-basis:100%;line-height:1.5}
+.sync-bar[hidden]{display:none}
+.gist-input{
+  font:inherit;font-size:13px;padding:6px 10px;border:1px solid #cfe0fa;border-radius:8px;
+  min-width:190px;flex:1;color:var(--ink);background:#fff;
+}
+.gist-input::placeholder{color:#9aa4b2}
+.gist-help{font-size:12px;color:var(--ink-3);line-height:1.6;flex-basis:100%}
+.gist-help a{color:var(--blue)}
 
 /* ---------- 责任三情形 ---------- */
 .liab{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
@@ -482,6 +490,15 @@ footer .row{display:flex;justify-content:space-between;gap:24px;flex-wrap:wrap;m
       <button type="button" class="sync-btn" id="loginBtn">使用 WorkBuddy 登录</button>
       <button type="button" class="sync-btn ghost" id="logoutBtn" hidden>退出登录</button>
       <div class="sync-note">不登录也能勾选，进度暂时存在本机；登录后会以云端进度为准并自动同步，换设备打开同一账号即可继续。</div>
+    </div>
+
+    <div class="sync-bar" id="gistBar" hidden>
+      <div class="sync-state" id="gistState">本机保存中。填 GitHub Token 可把进度备份到自己的私有 Gist。</div>
+      <input type="password" class="gist-input" id="gistToken" placeholder="GitHub Token（仅存本机，需 gist 权限）" autocomplete="off">
+      <button type="button" class="sync-btn" id="gistConnect">启用云备份</button>
+      <button type="button" class="sync-btn ghost" id="gistDisconnect" hidden>断开</button>
+      <div class="sync-note">本站托管在 GitHub Pages，无法使用 WorkBuddy 账号登录。云备份走你自己的 GitHub 私有 Gist：Token 只存在这台设备的浏览器里，不会上传；进度保存在你的 GitHub 账号下。</div>
+      <div class="gist-help">生成 Token：<a href="https://github.com/settings/tokens/new?scopes=gist&description=%E5%B9%B4%E6%A3%80%E7%BB%B4%E6%9D%83%E6%89%8B%E5%86%8C%E4%BA%91%E5%A4%87%E4%BB%BD" target="_blank" rel="noopener">GitHub 设置页</a>，只勾选 <b>gist</b> 权限即可。已有备份的设备，填同一个 Token 会自动读取云端进度。</div>
     </div>
 
     <div class="evi-head">
@@ -821,6 +838,7 @@ items.forEach(function(el){
     try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch(e){}
     refresh();
     if (session) saveChecklist();
+    if (gistReady) saveGist();
   });
 });
 refresh();
@@ -938,6 +956,119 @@ logoutBtn.addEventListener('click', async function(){
 });
 
 restoreAuth();
+
+/* ---------- GitHub Pages 版：私有 Gist 云备份（Token 只存本机） ---------- */
+var isGistSite = /github\.io$/i.test(location.hostname);
+var syncBar = document.getElementById('syncBar');
+var gistBar = document.getElementById('gistBar');
+var gistState = document.getElementById('gistState');
+var gistTokenInput = document.getElementById('gistToken');
+var gistConnect = document.getElementById('gistConnect');
+var gistDisconnect = document.getElementById('gistDisconnect');
+var GIST_TOKEN_KEY = 'nianjian_gh_token_v1';
+var GIST_ID_KEY = 'nianjian_gh_gistid_v1';
+var GIST_FILE = 'checklist.json';
+var gistReady = false;
+var gistSaving = false;
+var gistToken = '';
+var gistId = '';
+
+function setGist(html){ gistState.innerHTML = html; }
+function loadGistLocal(){
+  try {
+    gistToken = localStorage.getItem(GIST_TOKEN_KEY) || '';
+    gistId = localStorage.getItem(GIST_ID_KEY) || '';
+  } catch(e){ gistToken = ''; gistId = ''; }
+}
+function gistHeaders(){
+  return {
+    'Authorization': 'Bearer ' + gistToken,
+    'Accept': 'application/vnd.github+json',
+    'Content-Type': 'application/json'
+  };
+}
+function gistBody(){
+  return JSON.stringify({ description: '年检维权手册勾选进度备份', public: false,
+    files: (function(){ var o = {}; o[GIST_FILE] = { content: JSON.stringify({ checked_keys: currentKeys() }) }; return o; })() });
+}
+async function gistRequest(url, opts){
+  var r = await fetch(url, Object.assign({ headers: gistHeaders() }, opts || {}));
+  if (!r.ok) {
+    var msg = r.status === 401 ? 'Token 无效或已过期' : (r.status === 403 ? 'Token 权限不足或请求超限' : ('请求失败（' + r.status + '）'));
+    throw new Error(msg);
+  }
+  return r;
+}
+async function saveGist(){
+  if (!gistReady || gistSaving) return;
+  gistSaving = true;
+  try {
+    var url = gistId ? 'https://api.github.com/gists/' + gistId : 'https://api.github.com/gists';
+    var res = await gistRequest(url, { method: gistId ? 'PATCH' : 'POST', body: gistBody() });
+    var data = await res.json();
+    gistId = data.id;
+    try { localStorage.setItem(GIST_ID_KEY, gistId); } catch(e){}
+    gistReady = true;
+    setGist('<b>已备份：</b>勾选进度已存到你的私有 Gist，换设备填同一个 Token 即可恢复。');
+  } catch(e){
+    setGist('<b style="color:var(--red)">备份失败：</b>' + e.message + '，进度仍在本机。');
+  } finally { gistSaving = false; }
+}
+async function loadGist(){
+  if (!gistReady || !gistId) return;
+  try {
+    var res = await gistRequest('https://api.github.com/gists/' + gistId);
+    var data = await res.json();
+    var f = data.files && data.files[GIST_FILE];
+    if (f && f.content) {
+      var obj = JSON.parse(f.content);
+      if (obj && Array.isArray(obj.checked_keys)) applyKeys(obj.checked_keys);
+    }
+    setGist('<b>已连接：</b>已读取云端进度，勾选后自动备份。');
+  } catch(e){
+    setGist('<b style="color:var(--red)">读取失败：</b>' + e.message + '，进度仍在本机。');
+  }
+}
+gistConnect.addEventListener('click', async function(){
+  var t = gistTokenInput.value.trim();
+  if (!t) { setGist('<b style="color:var(--red)">请先填写 Token。</b>'); return; }
+  gistConnect.disabled = true;
+  gistToken = t;
+  gistId = '';
+  try { localStorage.setItem(GIST_TOKEN_KEY, gistToken); } catch(e){}
+  try {
+    var res = await gistRequest('https://api.github.com/gists', { method: 'POST', body: gistBody() });
+    var data = await res.json();
+    gistId = data.id;
+    try { localStorage.setItem(GIST_ID_KEY, gistId); } catch(e){}
+    gistReady = true;
+    gistTokenInput.value = '';
+    gistDisconnect.hidden = false;
+    gistConnect.textContent = '重新备份';
+    setGist('<b>已启用：</b>已创建私有 Gist 并备份当前进度。');
+  } catch(e){
+    setGist('<b style="color:var(--red)">启用失败：</b>' + e.message + '。');
+  } finally { gistConnect.disabled = false; }
+});
+gistDisconnect.addEventListener('click', function(){
+  gistReady = false; gistToken = ''; gistId = '';
+  try { localStorage.removeItem(GIST_TOKEN_KEY); localStorage.removeItem(GIST_ID_KEY); } catch(e){}
+  gistConnect.textContent = '启用云备份';
+  gistDisconnect.hidden = true;
+  setGist('已断开，进度只存在本机。');
+});
+loadGistLocal();
+if (isGistSite) {
+  syncBar.hidden = true;
+  gistBar.hidden = false;
+  if (gistToken) {
+    gistReady = true;
+    gistDisconnect.hidden = false;
+    gistConnect.textContent = '重新备份';
+    setGist('<b>正在读取云端进度…</b>');
+    loadGist();
+  }
+}
 
 /* ---------- 话术复制 ---------- */
 document.querySelectorAll('.copy').forEach(function(btn){

@@ -58,6 +58,23 @@ ok('清单写入走云数据库而非仅 localStorage',
 ok('未登录与网络失败有明确提示',
   html.includes('当前为<b>本机模式</b>') && html.includes('云端同步失败') && html.includes('登录失败'));
 
+ok('GitHub Pages 版按域名切换到 Gist 云备份',
+  html.includes('isGistSite') &&
+  html.includes('/github\\.io$/i.test(location.hostname)') &&
+  html.includes("syncBar.hidden = true") && html.includes("gistBar.hidden = false"));
+ok('Gist 云备份用私有 Gist 且 Token 只存本机',
+  html.includes('https://api.github.com/gists') &&
+  html.includes('public: false') &&
+  html.includes("localStorage.setItem(GIST_TOKEN_KEY") &&
+  !/gistToken\s*=\s*['"][A-Za-z0-9_]{30,}/.test(html));
+ok('Gist 备份覆盖创建、读取、更新与断开',
+  html.includes("method: gistId ? 'PATCH' : 'POST'") &&
+  html.includes('async function loadGist()') &&
+  html.includes("gistDisconnect.addEventListener") &&
+  html.includes('if (gistReady) saveGist()'));
+ok('Gist Token 权限提示只要求 gist',
+  html.includes('scopes=gist') && html.includes('只勾选 <b>gist</b> 权限'));
+
 ok('README 写明推送硬规则', readme.includes('推送硬规则'));
 ok('README 说明云服务与登录', readme.includes('云服务') && readme.includes('WorkBuddy'));
 ok('无待回填占位', !/待回填/.test(readme) && !/待回填/.test(changelog));
