@@ -7,6 +7,7 @@
 <meta name="keywords" content="暴力年检,年检把车弄坏,年检维权,检测站赔偿,车辆年检索赔">
 <title>暴力年检维权手册 · 车主现场处置指南</title>
 <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-cloud-sdk@dev/lib/index.global.js"></script>
 <style>
 :root{
   --ink:#0d1117;
@@ -178,6 +179,21 @@ ul.flat li:before{content:"";position:absolute;left:2px;top:9px;width:5px;height
 .evi-t{font-size:14.2px;font-weight:600;line-height:1.5}
 .evi-t small{display:block;font-weight:400;color:var(--ink-3);font-size:12.5px;margin-top:2px;line-height:1.55}
 .evi.done .evi-t{color:#0b6b4b}
+.sync-bar{
+  display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 16px;padding:11px 14px;
+  background:var(--blue-soft);border:1px solid #d5e3fb;border-radius:12px;font-size:13px;color:var(--ink-2);
+}
+.sync-bar .sync-state{flex:1;min-width:180px;line-height:1.5}
+.sync-bar .sync-state b{color:var(--blue)}
+.sync-btn{
+  font:inherit;font-size:13px;font-weight:600;color:#fff;background:var(--blue);
+  border:0;border-radius:9px;padding:7px 15px;cursor:pointer;transition:.18s;
+}
+.sync-btn:hover{background:#135ac0}
+.sync-btn:disabled{opacity:.55;cursor:default}
+.sync-btn.ghost{background:#fff;color:var(--blue);border:1px solid #cfe0fa}
+.sync-btn.ghost:hover{background:#e4eefc}
+.sync-note{font-size:12px;color:var(--ink-3);flex-basis:100%;line-height:1.5}
 
 /* ---------- 责任三情形 ---------- */
 .liab{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
@@ -458,7 +474,14 @@ footer .row{display:flex;justify-content:space-between;gap:24px;flex-wrap:wrap;m
         <span class="sec-num">04 / 证据清单</span>
         <h2>能赢的案子，都是证据凑齐的</h2>
       </div>
-      <p>点一下打勾，进度会存在你自己的浏览器里。</p>
+      <p>点一下打勾，勾选进度可云端保存，换设备也能接着用。</p>
+    </div>
+
+    <div class="sync-bar" id="syncBar">
+      <div class="sync-state" id="syncState">正在检查云端登录状态…</div>
+      <button type="button" class="sync-btn" id="loginBtn">使用 WorkBuddy 登录</button>
+      <button type="button" class="sync-btn ghost" id="logoutBtn" hidden>退出登录</button>
+      <div class="sync-note">不登录也能勾选，进度暂时存在本机；登录后会以云端进度为准并自动同步，换设备打开同一账号即可继续。</div>
     </div>
 
     <div class="evi-head">
@@ -721,7 +744,34 @@ function onScroll(){
 document.addEventListener('scroll', onScroll, {passive:true});
 onScroll();
 
-/* ---------- 证据清单：勾选 + 本地保存 ---------- */
+/* ---------- 云服务：初始化（endpoint / publishableKey 来自 publicConfig） ---------- */
+var CLOUD_CONFIG = {
+  endpoint: 'https://nianjian-weiquan.app.workbuddy.host',
+  oauthRelayBaseUrl: 'https://www.workbuddy.cn/v2/as/genie-baas/oauth',
+  publishableKey: 'wbpk_vqXdJLLCcfZDyhatfj6i3I_5AfCeshps2HAgMyWHzd6OYDL9F6iIVLt'
+};
+var cloud = null;
+try {
+  if (window.WorkBuddyCloud && WorkBuddyCloud.createWorkBuddyCloud) {
+    cloud = WorkBuddyCloud.createWorkBuddyCloud(CLOUD_CONFIG);
+  }
+} catch (e) { cloud = null; }
+
+var syncState = document.getElementById('syncState');
+var loginBtn = document.getElementById('loginBtn');
+var logoutBtn = document.getElementById('logoutBtn');
+var session = null;
+var cloudKeys = [];
+var saving = false;
+
+function setSync(html){
+  syncState.innerHTML = html;
+}
+function showCloudError(msg){
+  setSync('<b style="color:var(--red)">云端同步失败：</b>' + msg + '，进度已存在本机，稍后可重试。');
+}
+
+/* ---------- 证据清单：勾选 + 本机暂存 + 云端同步 ---------- */
 var KEY = 'nianjian_evi_v1';
 var saved = {};
 try { saved = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch(e){ saved = {}; }
@@ -730,6 +780,22 @@ var items = document.querySelectorAll('.evi');
 var countEl = document.getElementById('eviCount');
 var barEl = document.getElementById('eviBar');
 
+function currentKeys(){
+  var arr = [];
+  items.forEach(function(el){ if (el.classList.contains('done')) arr.push(el.getAttribute('data-k')); });
+  return arr;
+}
+function applyKeys(keys){
+  var set = {};
+  (keys || []).forEach(function(k){ set[k] = true; });
+  items.forEach(function(el){
+    if (set[el.getAttribute('data-k')]) el.classList.add('done');
+    else el.classList.remove('done');
+    saved[el.getAttribute('data-k')] = !!set[el.getAttribute('data-k')];
+  });
+  try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch(e){}
+  refresh();
+}
 function refresh(){
   var n = 0;
   items.forEach(function(el){
@@ -754,9 +820,124 @@ items.forEach(function(el){
     saved[k] = el.classList.contains('done');
     try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch(e){}
     refresh();
+    if (session) saveChecklist();
   });
 });
 refresh();
+
+async function saveChecklist(){
+  if (!cloud || !session || saving) return;
+  saving = true;
+  var keys = currentKeys();
+  try {
+    var res = await cloud.database.rpc('save_checklist', { p_keys: keys });
+    if (res && res.error) {
+      showCloudError(res.error.message || '请检查网络后重试');
+    } else {
+      cloudKeys = keys;
+      setSync('<b>已登录：</b>勾选进度已保存到云端，换设备继续。');
+    }
+  } catch (e) {
+    showCloudError('网络连接失败');
+  } finally {
+    saving = false;
+  }
+}
+
+async function loadChecklist(){
+  if (!cloud || !session) return;
+  try {
+    var res = await cloud.database.from('evidence_checklist').select('checked_keys').maybeSingle();
+    if (res && res.error) {
+      showCloudError(res.error.message || '读取失败');
+      return;
+    }
+    if (res && res.data && Array.isArray(res.data.checked_keys)) {
+      cloudKeys = res.data.checked_keys;
+      applyKeys(cloudKeys);
+    } else {
+      await saveChecklist();
+    }
+  } catch (e) {
+    showCloudError('网络连接失败');
+  }
+}
+
+function applySession(s){
+  session = s || null;
+  if (session) {
+    loginBtn.hidden = true;
+    logoutBtn.hidden = false;
+    setSync('<b>已登录：</b>正在读取云端进度…');
+    loadChecklist();
+  } else {
+    loginBtn.hidden = false;
+    logoutBtn.hidden = true;
+    setSync('当前为<b>本机模式</b>，勾选只存在这台设备。登录后可跨设备同步。');
+  }
+}
+
+async function restoreAuth(){
+  var url = new URL(location.href);
+  if (!url.searchParams.has('code') && !url.searchParams.has('error')) {
+    if (!cloud) { setSync('云服务暂不可用，当前为本机模式。'); return; }
+    var r = await cloud.auth.getSession();
+    applySession(!r.error ? r.data : null);
+    return;
+  }
+  var provider = url.searchParams.get('provider');
+  if (provider !== 'workbuddy' && provider !== 'wechat') {
+    setSync('<b style="color:var(--red)">登录回调无效：</b>请重新登录。');
+    return;
+  }
+  var handler = provider === 'workbuddy'
+    ? cloud.auth.handleWorkBuddyCallback
+    : cloud.auth.handleWechatWebCallback;
+  if (typeof handler !== 'function') {
+    setSync('<b style="color:var(--red)">登录组件版本不匹配：</b>请刷新后重试。');
+    return;
+  }
+  var res = await handler.call(cloud.auth);
+  if (res.error) {
+    setSync('<b style="color:var(--red)">登录失败：</b>' + res.error.message + '，请重试。');
+    return;
+  }
+  if (res.data) {
+    ['code','state','provider'].forEach(function(k){ url.searchParams.delete(k); });
+    history.replaceState(null, '', url.pathname + url.search + url.hash);
+    applySession(res.data);
+  }
+}
+
+loginBtn.addEventListener('click', async function(){
+  if (!cloud) { setSync('云服务暂不可用，请稍后重试。'); return; }
+  loginBtn.disabled = true;
+  var back = new URL(location.href);
+  back.pathname = '/';
+  ['code','state','provider'].forEach(function(k){ back.searchParams.delete(k); });
+  try {
+    var r = await cloud.auth.signInWithOAuth({ provider: 'workbuddy', redirectTo: back.toString() });
+    if (r.error) {
+      setSync('<b style="color:var(--red)">登录失败：</b>' + r.error.message + '，请重试。');
+    } else if (r.data && r.data.url) {
+      location.assign(r.data.url);
+      return;
+    }
+  } catch (e) {
+    setSync('<b style="color:var(--red)">登录失败：</b>网络连接失败，请重试。');
+  } finally {
+    loginBtn.disabled = false;
+  }
+});
+
+logoutBtn.addEventListener('click', async function(){
+  if (!cloud) return;
+  await cloud.auth.signOut();
+  cloudKeys = [];
+  applySession(null);
+});
+
+restoreAuth();
 
 /* ---------- 话术复制 ---------- */
 document.querySelectorAll('.copy').forEach(function(btn){

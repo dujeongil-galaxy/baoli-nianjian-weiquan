@@ -39,7 +39,27 @@ ok('证据清单支持键盘操作',
 ok('复制按钮带无障碍标签', html.includes("btn.setAttribute('aria-label'"));
 ok('已接入访问统计', html.includes('workbuddy-analytics'));
 
+ok('接入云 SDK 且用 publicConfig 初始化',
+  html.includes('@tencent-ai/workbuddy-cloud-sdk@dev') &&
+  html.includes('WorkBuddyCloud.createWorkBuddyCloud') &&
+  html.includes("endpoint: 'https://nianjian-weiquan.app.workbuddy.host'") &&
+  html.includes('publishableKey:') &&
+  html.includes('oauthRelayBaseUrl:'));
+ok('登录回调走专属处理器且回调优先处理',
+  html.includes('cloud.auth.handleWorkBuddyCallback') &&
+  html.includes('cloud.auth.handleWechatWebCallback') &&
+  !html.includes('handleOAuthCallback') &&
+  html.indexOf("url.searchParams.has('code')") < html.indexOf('cloud.auth.getSession()'));
+ok('登录后回调参数只删除 code/state/provider',
+  html.includes("['code','state','provider'].forEach"));
+ok('清单写入走云数据库而非仅 localStorage',
+  html.includes("cloud.database.rpc('save_checklist'") &&
+  html.includes("cloud.database.from('evidence_checklist')"));
+ok('未登录与网络失败有明确提示',
+  html.includes('当前为<b>本机模式</b>') && html.includes('云端同步失败') && html.includes('登录失败'));
+
 ok('README 写明推送硬规则', readme.includes('推送硬规则'));
+ok('README 说明云服务与登录', readme.includes('云服务') && readme.includes('WorkBuddy'));
 ok('无待回填占位', !/待回填/.test(readme) && !/待回填/.test(changelog));
 
 const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map(m => m[1]);

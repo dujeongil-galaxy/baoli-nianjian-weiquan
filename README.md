@@ -22,6 +22,13 @@ node scripts/verify.mjs
 
 全绿才允许提交。
 
+## 云服务与登录
+
+- 已开启 WorkBuddy 云服务（应用 `wbapp_vqXdJLLCcfZDyhatfj6i3I`），页面通过 CDN 引入 `@tencent-ai/workbuddy-cloud-sdk@dev`，用 `publicConfig` 的 endpoint / publishableKey / oauthRelayBaseUrl 初始化。
+- 证据清单进度存云数据库 `public.evidence_checklist`，开启行级安全，按登录用户隔离（`owner_id = auth.uid()`），客户端不传 owner_id，写入统一走 `public.save_checklist(TEXT[])`。
+- 登录方式：WorkBuddy 账号登录（`signInWithOAuth` + `handleWorkBuddyCallback`）。未登录时勾选只存本机，登录后以云端进度为准并自动同步。
+- OAuth 只允许已发布的 HTTPS 域名作为回调，本地 http 预览无法完成登录，属平台限制。
+
 ## 推送硬规则（机器强制）
 
 - 每次提交前必跑 `node scripts/verify.mjs`，全绿才提交；推送前再跑一次。

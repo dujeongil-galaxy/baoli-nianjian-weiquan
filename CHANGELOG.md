@@ -11,3 +11,11 @@
 - 证据清单与复制按钮补键盘及无障碍支持。
 - 新增全量校验脚本与推送前强制校验钩子。
 - 内容提交：2597410。
+
+## 2026-12-09 · 云服务接入
+
+- 开启 WorkBuddy 云服务（应用 wbapp_vqXdJLLCcfZDyhatfj6i3I），单文件页面经 CDN 接入 `@tencent-ai/workbuddy-cloud-sdk@dev`。
+- 新建云数据库 `public.evidence_checklist`，开启行级安全与四条 owner 隔离策略；写入统一走 `public.save_checklist(TEXT[])`，客户端不传 owner_id。
+- 接入 WorkBuddy 账号登录：回调优先分派、成功后清理 code/state/provider；未登录保留本机勾选，登录后以云端为准并自动同步。
+- 校验脚本新增 5 项云服务断言并做故障注入验证；README 增补云服务说明。
+- 已用同一 applicationId 重发布，线上链接不变；写入/读回往返、无头浏览器 SDK 初始化均验证通过。
