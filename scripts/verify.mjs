@@ -1,0 +1,53 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const fileArg = process.argv.find(a => a.startsWith('--file='));
+const htmlPath = fileArg ? path.resolve(fileArg.slice(7)) : path.join(root, 'index.html');
+const html = fs.readFileSync(htmlPath, 'utf8');
+const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
+const changelog = fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8');
+
+const fails = [];
+function ok(name, condition) {
+  if (condition) console.log('  ✓ ' + name);
+  else { console.log('  ✗ ' + name); fails.push(name); }
+}
+
+console.log('校验页面：' + htmlPath);
+
+ok('不依赖豆包字体域名', !html.includes('miaoda.feishu.cn'));
+ok('无失效的外链字体声明', !html.includes('fonts/css2') && !html.includes('Noto Serif SC'));
+ok('标题与正文不含 0 损失承诺', !/0\s*损失/.test(html));
+ok('国标话术含 80℃ / 70% 额定转速 / 30 秒',
+  html.includes('不低于 80℃') && html.includes('70% 额定转速') && html.includes('运转 30 秒'));
+ok('未把非国标流程写成国标',
+  !html.includes('匀速加到底') && !html.includes('先查水温、油温、机油'));
+ok('12123 是交管业务渠道', html.includes('12123<small>交管业务</small>'));
+ok('122 明确为事故报警而非投诉', html.includes('122 是交通事故报警电话，不是投诉热线'));
+ok('12369 已整体并入 12345', html.includes('12369 环保举报热线已整体并入 12345'));
+ok('不再宣称 24 小时监控覆盖', !html.includes('检测线监控最易被覆盖的窗口期'));
+ok('三处判例均带来源链接',
+  ['gxzsfy.gxcourt.gov.cn', 'rmfzw.org.cn', 'legaldaily.com.cn'].every(u => html.includes(u)));
+const sourceBlock = (html.match(/id="sources"[\s\S]*?<\/div>/) || [''])[0];
+ok('页脚来源不少于 6 条外链', (sourceBlock.match(/<a /g) || []).length >= 6);
+ok('证据清单支持键盘操作',
+  html.includes("setAttribute('role', 'button')") &&
+  html.includes("e.key === 'Enter'") &&
+  html.includes('aria-pressed'));
+ok('复制按钮带无障碍标签', html.includes("btn.setAttribute('aria-label'"));
+ok('已接入访问统计', html.includes('workbuddy-analytics'));
+
+ok('README 写明推送硬规则', readme.includes('推送硬规则'));
+ok('无待回填占位', !/待回填/.test(readme) && !/待回填/.test(changelog));
+
+const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map(m => m[1]);
+const anchors = [...html.matchAll(/href="#([^"]+)"/g)].map(m => m[1]);
+ok('导航锚点均有对应节点', anchors.every(a => ids.includes(a)));
+
+if (fails.length) {
+  console.error('\n校验失败：' + fails.length + ' 项');
+  process.exit(1);
+}
+console.log('\nVERIFY OK');
