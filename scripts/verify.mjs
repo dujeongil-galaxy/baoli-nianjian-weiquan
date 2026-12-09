@@ -57,6 +57,10 @@ ok('清单写入走云数据库而非仅 localStorage',
   html.includes("cloud.database.from('evidence_checklist')"));
 ok('未登录与网络失败有明确提示',
   html.includes('当前为<b>本机模式</b>') && html.includes('云端同步失败') && html.includes('登录失败'));
+const loadFn = (html.match(/async function loadChecklist\(\)\{[\s\S]*?\n\}/) || [''])[0];
+ok('读取云端进度成功后更新状态提示',
+  loadFn.includes('applyKeys(cloudKeys)') &&
+  loadFn.includes("setSync('<b>已登录：</b>已读取云端进度"));
 
 ok('GitHub Pages 版按域名切换到 Gist 云备份',
   html.includes('isGistSite') &&

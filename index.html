@@ -874,6 +874,7 @@ async function loadChecklist(){
     if (res && res.data && Array.isArray(res.data.checked_keys)) {
       cloudKeys = res.data.checked_keys;
       applyKeys(cloudKeys);
+      setSync('<b>已登录：</b>已读取云端进度，勾选后自动同步。');
     } else {
       await saveChecklist();
     }
